@@ -13,6 +13,7 @@ export default defineConfig({
 				bindings: {
 					JWT_SECRET: "test-jwt-secret",
 					SMTP_PASS: "",
+					RESEND_API_KEY: "",
 					AUTH_REDIRECT_URL: "",
 					AUTH_REDIRECT_ALLOWLIST: "",
 					DB_DRIVER: "d1",

@@ -15,7 +15,7 @@ import {
 	verifyJwt,
 	type OAuthProvider,
 } from './auth.service';
-import { sendOtpEmail } from './email.service';
+import { mailerFromEnv, renderOtpEmail, type Mailer } from './email.service';
 
 const OAUTH_STATE_COOKIE = 'oauth_state';
 const OAUTH_COOKIE_PATH = '/v1/api/auth';
@@ -567,7 +567,7 @@ function isLocalApp(env: Env): boolean {
 	}
 }
 
-/** `skipped`: SMTP isn't configured (tests, local dev without SMTP_PASS). */
+/** `skipped`: no mail transport configured (tests, local dev without one). */
 export type OtpDelivery = 'sent' | 'skipped' | 'failed';
 
 /**
@@ -575,27 +575,26 @@ export type OtpDelivery = 'sent' | 'skipped' | 'failed';
  * not thrown, so the caller decides how to answer.
  * @param { string } email Recipient
  * @param { string } otp The code
- * @param { Env } env Bindings with SMTP settings
- * @param { typeof sendOtpEmail } [send] Sender (injectable for tests)
+ * @param { Env } env Bindings with mail settings
+ * @param { Mailer | null } [mailer] Transport (default: Resend, else SMTP, from env; injectable for tests)
  * @returns { Promise<OtpDelivery> }
  */
-export async function deliverOtp(email: string, otp: string, env: Env, send = sendOtpEmail): Promise<OtpDelivery> {
+export async function deliverOtp(
+	email: string,
+	otp: string,
+	env: Env,
+	mailer: Mailer | null = mailerFromEnv(env),
+): Promise<OtpDelivery> {
 	if (env.OTP_DEV_LOG === '1' && isLocalApp(env)) {
 		console.warn(`[DEV_OTP] ${email} -> ${otp} (OTP_DEV_LOG=1; not emailed)`);
 		return 'skipped';
 	}
-	if (!env.SMTP_PASS || !env.SMTP_HOST || !env.SMTP_USER) {
-		console.warn('[SEND_OTP_SKIPPED] SMTP is not configured');
+	if (!mailer) {
+		console.warn('[SEND_OTP_SKIPPED] no mail transport configured (RESEND_API_KEY or SMTP)');
 		return 'skipped';
 	}
 	try {
-		await send(email, otp, {
-			host: env.SMTP_HOST,
-			port: Number(env.SMTP_PORT),
-			user: env.SMTP_USER,
-			pass: env.SMTP_PASS,
-			from: env.SMTP_FROM || env.SMTP_USER,
-		});
+		await mailer({ to: email, ...renderOtpEmail(otp) });
 		return 'sent';
 	} catch (error) {
 		console.error('[SEND_OTP_ERROR]', error);

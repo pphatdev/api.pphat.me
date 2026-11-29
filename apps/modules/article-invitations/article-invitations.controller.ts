@@ -3,7 +3,7 @@ import { Res } from '../../shared/helpers/response';
 import { isObject } from '../../shared/helpers/json';
 import { ArticleInvitationRepository } from './article-invitations.repo';
 import type { AppEnv } from './article-invitations.interface';
-import { sendInvitationEmail } from '../auth/email.service';
+import { mailerFromEnv, sendInvitationEmail } from '../auth/email.service';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ID_RE = /^\d{1,12}$/;
@@ -103,8 +103,8 @@ export class ArticleInvitationsController {
 
 	/**
 	 * @description Email the invitee in the background (the response doesn't
-	 * wait on SMTP). Skipped when SMTP isn't configured, e.g. tests and local
-	 * dev without SMTP_PASS. Failures are logged, never surfaced: the
+	 * wait on the mail provider). Skipped when no transport is configured
+	 * (tests). Failures are logged, never surfaced: the
 	 * invitation itself is already saved and visible in the invitee's account.
 	 * @param { Context<AppEnv> } c The Hono context
 	 * @param { string } to Invitee address
@@ -114,12 +114,13 @@ export class ArticleInvitationsController {
 	 */
 	private static async notify(c: Context<AppEnv>, to: string, articleTitle: string, inviterName: string | null): Promise<boolean> {
 		const env = c.env;
-		if (!env.SMTP_PASS || !env.SMTP_HOST) return false;
+		const mailer = mailerFromEnv(env);
+		if (!mailer) return false;
 		const adminUrl = (env.ADMIN_APP_URL || 'https://admin.pphat.me').replace(/\/+$/, '');
 		const send = sendInvitationEmail(
 			to,
 			{ inviterName, articleTitle, url: `${adminUrl}/articles` },
-			{ host: env.SMTP_HOST, port: Number(env.SMTP_PORT), user: env.SMTP_USER, pass: env.SMTP_PASS, from: env.SMTP_FROM },
+			mailer,
 		).catch((error) => console.error('[SEND_INVITATION_ERROR]', error));
 		try {
 			c.executionCtx.waitUntil(send);
