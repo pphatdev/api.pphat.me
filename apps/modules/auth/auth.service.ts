@@ -413,7 +413,15 @@ function otpExpiresAt(ttlMinutes = 10): string {
  * successful login the caller opportunistically re-hashes them at the
  * current strength.
  */
-const PBKDF2_ITERATIONS_CURRENT = 600_000; // #36 — up from 100k
+/**
+ * Cloudflare Workers reject PBKDF2 above 100,000 iterations ("iteration counts
+ * above 100000 are not supported"). #36 raised this to 600k, which local
+ * workerd/tests accept but production refused, so every email sign-up failed
+ * with a 500. 100k is the platform maximum; the versioned hash format still
+ * lets it rise if Workers ever lift the cap (or with a different KDF).
+ */
+export const PBKDF2_MAX_ITERATIONS_WORKERS = 100_000;
+const PBKDF2_ITERATIONS_CURRENT = PBKDF2_MAX_ITERATIONS_WORKERS;
 const PBKDF2_ITERATIONS_LEGACY = 100_000;
 
 /** Compute the raw PBKDF2 bits for a candidate password + salt + iteration count. */
