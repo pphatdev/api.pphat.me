@@ -6,7 +6,7 @@ export class SkillRepository implements ISkillRepository {
 
 	private static readonly SELECT_WITH_JOIN =
 		`SELECT s.id, s.tech_stack_id, s.level, s.years_of_experience, s.description, s.sort_order, s.status, s.created_at, s.updated_at,
-		        ts.name AS ts_name, ts.logo_url AS ts_logo_url, ts.cover AS ts_cover, ts.url AS ts_url
+		        ts.name AS ts_name, ts.logo_url AS ts_logo_url, ts.logo_color AS ts_logo_color, ts.cover AS ts_cover, ts.url AS ts_url
 		 FROM skills s
 		 JOIN tech_stacks ts ON ts.id = s.tech_stack_id`;
 
@@ -161,6 +161,7 @@ export class SkillRepository implements ISkillRepository {
 				id: row.tech_stack_id,
 				name: row.ts_name,
 				icon: row.ts_logo_url,
+				iconColor: row.ts_logo_color ?? null,
 				image: row.ts_cover,
 				url: row.ts_url,
 			},
