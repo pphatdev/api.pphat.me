@@ -306,7 +306,7 @@ describe("Experiences API", () => {
 		expect(senior.period.to).toMatch(/^\d{4}, [A-Z][a-z]{2}$/);
 
 		expect(senior.skills).toEqual([
-			{ name: "Figma", icon: "devicon-figma-plain", url: "https://www.figma.com" },
+			{ name: "Figma", icon: "devicon-figma-plain", iconColor: null, url: "https://www.figma.com" },
 		]);
 
 		// Past role should show as not current and have a formatted `to`.

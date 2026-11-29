@@ -26,6 +26,36 @@ export class TechStacksController {
 			body.logo_url = body.logoUrl;
 		}
 		delete body.logoUrl;
+		if (body.logoColor !== undefined && body.logo_color === undefined) {
+			body.logo_color = body.logoColor;
+		}
+		delete body.logoColor;
+	}
+
+	/**
+	 * @description Validate and normalise `logo_color` in place: `#rgb` or
+	 * `#rrggbb` (stored lower-case, expanded to 6 digits), or `currentColor`
+	 * to follow the client's text colour (black brands stay visible in dark
+	 * mode); null or "" clears it.
+	 * @param { Record<string, unknown> } body Normalised request body
+	 * @returns { Response | null } 422 when invalid, otherwise null
+	 */
+	private static validateLogoColor(body: Record<string, unknown>): Response | null {
+		if (body.logo_color === undefined) return null;
+		if (body.logo_color === null || body.logo_color === '') {
+			body.logo_color = null;
+			return null;
+		}
+		const value = typeof body.logo_color === 'string' ? body.logo_color.trim() : '';
+		if (value.toLowerCase() === 'currentcolor') {
+			body.logo_color = 'currentColor';
+			return null;
+		}
+		const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
+		if (!match) return Res.unprocessable('logo_color must be a hex colour like #61dafb, or currentColor');
+		const hex = match[1].toLowerCase();
+		body.logo_color = '#' + (hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex);
+		return null;
 	}
 
 	/**
@@ -62,6 +92,8 @@ export class TechStacksController {
 		if (dto.status !== undefined && dto.status !== 0 && dto.status !== 1) {
 			return Res.unprocessable("status must be 0 or 1");
 		}
+		const badColor = TechStacksController.validateLogoColor(dto);
+		if (badColor) return badColor;
 
 		const repository = new TechStackRepository(env.DB);
 		const created = await new TechStackService(repository).create(dto as never);
@@ -107,6 +139,8 @@ export class TechStacksController {
 		if (dto.status !== undefined && dto.status !== 0 && dto.status !== 1) {
 			return Res.unprocessable("status must be 0 or 1");
 		}
+		const badColor = TechStacksController.validateLogoColor(dto);
+		if (badColor) return badColor;
 
 		const repository = new TechStackRepository(env.DB);
 		const updated = await new TechStackService(repository).update(numericId, dto as never);

@@ -13,6 +13,8 @@ export interface SkillTechStackRef {
 	id: number;
 	name: string;
 	icon: string;
+	/** tech_stacks.logo_color: paint `icon` in this colour; null = as-is. */
+	iconColor: string | null;
 	image: string | null;
 	url: string;
 }
@@ -42,6 +44,7 @@ export interface SkillJoinedRow {
 	// Pulled from tech_stacks via JOIN
 	ts_name: string;
 	ts_logo_url: string;
+	ts_logo_color?: string | null;
 	ts_cover: string | null;
 	ts_url: string;
 }
