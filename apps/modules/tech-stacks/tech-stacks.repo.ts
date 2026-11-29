@@ -74,13 +74,14 @@ export class TechStackRepository implements ITechStackRepository {
 		const status = dto.status === 0 ? 0 : 1;
 		const result = await this.db
 			.prepare(
-				"INSERT INTO tech_stacks (name, description, url, logo_url, cover, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+				"INSERT INTO tech_stacks (name, description, url, logo_url, logo_color, cover, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
 			)
 			.bind(
 				dto.name,
 				dto.description ?? '',
 				dto.url ?? '',
 				dto.logo_url ?? '',
+				dto.logo_color ?? null,
 				dto.cover ?? null,
 				status,
 				now,
@@ -117,6 +118,7 @@ export class TechStackRepository implements ITechStackRepository {
 		if (dto.description !== undefined) { fields.push(`description = ?${idx++}`); values.push(dto.description); }
 		if (dto.url !== undefined) { fields.push(`url = ?${idx++}`); values.push(dto.url); }
 		if (dto.logo_url !== undefined) { fields.push(`logo_url = ?${idx++}`); values.push(dto.logo_url); }
+		if (dto.logo_color !== undefined) { fields.push(`logo_color = ?${idx++}`); values.push(dto.logo_color); }
 		if (dto.cover !== undefined) { fields.push(`cover = ?${idx++}`); values.push(dto.cover); }
 		if (dto.status !== undefined) { fields.push(`status = ?${idx++}`); values.push(dto.status === 0 ? 0 : 1); }
 
@@ -163,6 +165,7 @@ export class TechStackRepository implements ITechStackRepository {
 			description: row.description,
 			url: row.url,
 			logoUrl: row.logo_url,
+			logoColor: row.logo_color ?? null,
 			cover: row.cover,
 			status: row.status === 0 ? 0 : 1,
 			createdAt: row.created_at,

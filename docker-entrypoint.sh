@@ -37,7 +37,23 @@ if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ "$CLOUDFLARE_API_TOKEN" = "# ★ secret" 
     WRANGLER_FLAGS="$WRANGLER_FLAGS --local"
 fi
 
-echo "Starting Wrangler dev server ($WRANGLER_FLAGS)..."
+# Database driver for this container. wrangler.jsonc sets DB_DRIVER="turso" for
+# production, and `wrangler dev` does not turn the container's environment
+# (env_file: .env) into worker variables, so without this the container would
+# run with "turso" and no credentials and fail on every request. Default to the
+# local D1 volume; DB_DRIVER=turso in .env opts into Turso with its credentials.
+DB_DRIVER_VALUE="${DB_DRIVER:-d1}"
+WRANGLER_FLAGS="$WRANGLER_FLAGS --var DB_DRIVER:$DB_DRIVER_VALUE"
+if [ "$DB_DRIVER_VALUE" = "turso" ]; then
+    if [ -z "$TURSO_DATABASE_URL" ] || [ -z "$TURSO_AUTH_TOKEN" ]; then
+        echo "DB_DRIVER=turso needs TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env" >&2
+        exit 1
+    fi
+    WRANGLER_FLAGS="$WRANGLER_FLAGS --var TURSO_DATABASE_URL:$TURSO_DATABASE_URL --var TURSO_AUTH_TOKEN:$TURSO_AUTH_TOKEN"
+fi
+echo "Database driver: $DB_DRIVER_VALUE"
+
+echo "Starting Wrangler dev server ($(echo "$WRANGLER_FLAGS" | sed 's/TURSO_AUTH_TOKEN:[^ ]*/TURSO_AUTH_TOKEN:***/'))..."
 if command -v pnpm >/dev/null 2>&1; then
     exec pnpm exec wrangler dev $WRANGLER_FLAGS
 else

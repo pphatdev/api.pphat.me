@@ -6,6 +6,8 @@ export interface TechStack {
 	description: string;
 	url: string;
 	logoUrl: string;
+	/** Colour to paint the logo in (`#rrggbb`); null shows the logo as-is. */
+	logoColor: string | null;
 	/** Optional cover image URL. Null when none was uploaded. */
 	cover: string | null;
 	/** 0 = inactive, 1 = active. Mirrors the author_details.status pattern. */
@@ -20,6 +22,7 @@ export interface TechStackRow {
 	description: string;
 	url: string;
 	logo_url: string;
+	logo_color?: string | null;
 	cover: string | null;
 	status: number;
 	created_at: string;
@@ -31,6 +34,7 @@ export interface CreateTechStackDto {
 	description?: string;
 	url?: string;
 	logo_url?: string;
+	logo_color?: string | null;
 	cover?: string | null;
 	status?: 0 | 1;
 }

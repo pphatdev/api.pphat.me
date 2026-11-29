@@ -71,6 +71,8 @@ export type UpdateExperienceDto = Partial<CreateExperienceDto>;
 export interface TimelineSkill {
 	name: string;
 	icon: string;
+	/** tech_stacks.logo_color: paint `icon` in this colour; null = as-is. */
+	iconColor: string | null;
 	url: string;
 }
 

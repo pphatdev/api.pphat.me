@@ -232,19 +232,19 @@ export class ExperienceRepository implements IExperienceRepository {
 		const placeholders = ids.map((_, i) => `?${i + 1}`).join(', ');
 		const skillsResult = await this.db
 			.prepare(
-				`SELECT ets.experience_id, ts.name, ts.logo_url, ts.url
+				`SELECT ets.experience_id, ts.name, ts.logo_url, ts.logo_color, ts.url
 				 FROM experience_tech_stacks ets
 				 JOIN tech_stacks ts ON ts.id = ets.tech_stack_id
 				 WHERE ets.experience_id IN (${placeholders})
 				 ORDER BY ts.name ASC`,
 			)
 			.bind(...ids)
-			.all<{ experience_id: number; name: string; logo_url: string; url: string }>();
+			.all<{ experience_id: number; name: string; logo_url: string; logo_color: string | null; url: string }>();
 
 		const skillsByExperience = new Map<number, TimelineSkill[]>();
-		for (const s of skillsResult.results as Array<{ experience_id: number; name: string; logo_url: string; url: string }>) {
+		for (const s of skillsResult.results as Array<{ experience_id: number; name: string; logo_url: string; logo_color: string | null; url: string }>) {
 			const bucket = skillsByExperience.get(s.experience_id) ?? [];
-			bucket.push({ name: s.name, icon: s.logo_url, url: s.url });
+			bucket.push({ name: s.name, icon: s.logo_url, iconColor: s.logo_color ?? null, url: s.url });
 			skillsByExperience.set(s.experience_id, bucket);
 		}
 
