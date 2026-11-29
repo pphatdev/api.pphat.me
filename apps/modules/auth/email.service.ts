@@ -1,6 +1,4 @@
 import nodemailer from 'nodemailer';
-import { promises as dns } from 'node:dns';
-import { isIP } from 'node:net';
 
 export interface SmtpConfig {
 	host: string;
@@ -11,35 +9,16 @@ export interface SmtpConfig {
 }
 
 /**
- * @description First IPv4 address of an SMTP host, or null if it has none or
- * the lookup fails (then the hostname is used as before).
- * @param { string } host SMTP hostname
- * @param { (host: string) => Promise<string[]> } [resolve4] Resolver (injectable for tests)
- * @returns { Promise<string | null> }
- */
-export async function smtpIpv4(host: string, resolve4: (host: string) => Promise<string[]> = dns.resolve4): Promise<string | null> {
-	if (isIP(host)) return isIP(host) === 4 ? host : null;
-	try {
-		return (await resolve4(host))[0] ?? null;
-	} catch {
-		return null;
-	}
-}
-
-/**
- * @description One SMTP transport for every mailer. Connects over IPv4:
- * nodemailer tries IPv6 first and relies on Node's family fallback, which the
- * Workers runtime doesn't do, so on a network without IPv6 (local wrangler
- * dev) every send failed with ENETUNREACH. `servername` keeps SNI and the
- * certificate check against the real hostname when connecting by address.
+ * @description SMTP transport for the local-dev fallback (production sends
+ * through Resend). Connects by hostname: an earlier IPv4 pin (connect by
+ * address + `servername`) broke inside the Docker dev container, whose
+ * Workers runtime rejects the TLS `expectedServerHostname` option.
  * @param { SmtpConfig } config SMTP configuration
- * @returns { Promise<nodemailer.Transporter> }
+ * @returns { nodemailer.Transporter }
  */
-async function createSmtpTransport(config: SmtpConfig) {
-	const address = await smtpIpv4(config.host);
+function createSmtpTransport(config: SmtpConfig) {
 	return nodemailer.createTransport({
-		host: address ?? config.host,
-		servername: config.host,
+		host: config.host,
 		port: config.port,
 		secure: config.port === 465,
 		auth: { user: config.user, pass: config.pass },
@@ -47,7 +26,7 @@ async function createSmtpTransport(config: SmtpConfig) {
 		connectionTimeout: 10_000,
 		greetingTimeout: 10_000,
 		socketTimeout: 15_000,
-	} as Parameters<typeof nodemailer.createTransport>[0]);
+	});
 }
 
 /**
@@ -103,7 +82,7 @@ export function resendMailer(apiKey: string, from: string, fetchImpl: typeof fet
  */
 export function smtpMailer(config: SmtpConfig): Mailer {
 	return async (mail) => {
-		const transporter = await createSmtpTransport(config);
+		const transporter = createSmtpTransport(config);
 		await transporter.sendMail({ from: config.from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, replyTo: mail.replyTo });
 	};
 }

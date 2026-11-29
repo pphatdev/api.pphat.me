@@ -14,6 +14,8 @@ export default defineConfig({
 					JWT_SECRET: "test-jwt-secret",
 					SMTP_PASS: "",
 					RESEND_API_KEY: "",
+					EMAIL_FROM: "",
+					CONTACT_TO: "",
 					AUTH_REDIRECT_URL: "",
 					AUTH_REDIRECT_ALLOWLIST: "",
 					DB_DRIVER: "d1",
