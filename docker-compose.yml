@@ -23,6 +23,11 @@ services:
       - ./migrations:/app/migrations
       - ./scripts:/app/scripts
       - ./wrangler.jsonc:/app/wrangler.jsonc
+      # Live .env for wrangler dev: env_file only sets the container's process
+      # environment, which wrangler doesn't pass to the worker, and the copy
+      # baked into the image goes stale. Read-only; create .env first (cp
+      # .env.example .env) or Docker makes an empty directory here.
+      - ./.env:/app/.env:ro
 
   studio:
     build:
