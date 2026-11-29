@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { seedDatabase } from "../../apps/shared/helpers/test-cases";
 import { deliverOtp } from "../../apps/modules/auth/auth.controller";
-import { smtpIpv4 } from "../../apps/modules/auth/email.service";
+import { contactRecipient, mailerFromEnv, resendMailer, smtpIpv4, type OutgoingMail } from "../../apps/modules/auth/email.service";
 
 const SELF = exports.default;
 const SMTP = { ...env, SMTP_HOST: "smtp.example.test", SMTP_PORT: "587", SMTP_USER: "me@example.test", SMTP_FROM: "Me <me@example.test>", SMTP_PASS: "app-password" } as Env;
@@ -12,35 +12,81 @@ beforeAll(async () => {
 });
 
 describe("deliverOtp", () => {
-	it("skips when SMTP isn't configured", async () => {
-		let called = false;
-		const result = await deliverOtp("a@example.test", "123456", { ...SMTP, SMTP_PASS: "" } as Env, async () => {
-			called = true;
-		});
+	it("skips when no transport is configured", async () => {
+		const result = await deliverOtp("a@example.test", "123456", { ...SMTP, SMTP_PASS: "" } as Env, null);
 		expect(result).toBe("skipped");
-		expect(called).toBe(false);
 	});
 
-	it("sends the code with the login user and the display-name sender", async () => {
-		const calls: any[] = [];
-		const result = await deliverOtp("a@example.test", "123456", SMTP, async (to, code, config) => {
-			calls.push({ to, code, config });
+	it("sends the rendered code email", async () => {
+		const sent: OutgoingMail[] = [];
+		const result = await deliverOtp("a@example.test", "123456", SMTP, async (mail) => {
+			sent.push(mail);
 		});
 		expect(result).toBe("sent");
-		expect(calls).toEqual([
-			{
-				to: "a@example.test",
-				code: "123456",
-				config: { host: "smtp.example.test", port: 587, user: "me@example.test", pass: "app-password", from: "Me <me@example.test>" },
-			},
-		]);
+		expect(sent).toHaveLength(1);
+		expect(sent[0].to).toBe("a@example.test");
+		expect(sent[0].subject).toBe("Your verification code");
+		expect(sent[0].text).toContain("123456");
+		expect(sent[0].html).toContain("123456");
 	});
 
 	it("reports a failed send instead of throwing", async () => {
 		const result = await deliverOtp("a@example.test", "123456", SMTP, async () => {
-			throw new Error("535 Username and Password not accepted");
+			throw new Error("Resend rejected the email (403)");
 		});
 		expect(result).toBe("failed");
+	});
+});
+
+describe("mailerFromEnv", () => {
+	it("prefers Resend when RESEND_API_KEY is set", () => {
+		expect(mailerFromEnv({ ...SMTP, RESEND_API_KEY: "re_test", EMAIL_FROM: "PPhat <noreply@pphat.me>" } as Env)).toBeTypeOf("function");
+	});
+
+	it("falls back to SMTP, and to null when nothing is configured", () => {
+		expect(mailerFromEnv(SMTP)).toBeTypeOf("function");
+		expect(mailerFromEnv({ ...SMTP, SMTP_PASS: "", RESEND_API_KEY: "" } as Env)).toBeNull();
+	});
+
+	it("contact mail goes to CONTACT_TO, else the SMTP login", () => {
+		expect(contactRecipient({ ...SMTP, CONTACT_TO: "owner@example.test" } as Env)).toBe("owner@example.test");
+		expect(contactRecipient(SMTP)).toBe("me@example.test");
+	});
+});
+
+describe("resendMailer", () => {
+	it("posts the message to the Resend API with the key and sender", async () => {
+		const calls: { url: string; init: RequestInit }[] = [];
+		const fakeFetch = (async (url: string, init: RequestInit) => {
+			calls.push({ url, init });
+			return new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
+		}) as unknown as typeof fetch;
+		await resendMailer("re_test", "PPhat <noreply@pphat.me>", fakeFetch)({
+			to: "a@example.test",
+			subject: "Hi",
+			text: "plain",
+			html: "<p>html</p>",
+			replyTo: "Sender <s@example.test>",
+		});
+		expect(calls).toHaveLength(1);
+		expect(calls[0].url).toBe("https://api.resend.com/emails");
+		expect(calls[0].init.method).toBe("POST");
+		expect((calls[0].init.headers as Record<string, string>).Authorization).toBe("Bearer re_test");
+		expect(JSON.parse(String(calls[0].init.body))).toEqual({
+			from: "PPhat <noreply@pphat.me>",
+			to: ["a@example.test"],
+			subject: "Hi",
+			text: "plain",
+			html: "<p>html</p>",
+			reply_to: "Sender <s@example.test>",
+		});
+	});
+
+	it("throws with the provider's status when Resend rejects the email", async () => {
+		const fakeFetch = (async () => new Response('{"message":"domain not verified"}', { status: 403 })) as unknown as typeof fetch;
+		await expect(
+			resendMailer("re_test", "PPhat <noreply@pphat.me>", fakeFetch)({ to: "a@example.test", subject: "x", text: "x", html: "x" }),
+		).rejects.toThrow(/403.*domain not verified/);
 	});
 });
 
