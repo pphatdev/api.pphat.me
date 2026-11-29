@@ -2,6 +2,7 @@ import { contactRecipient, mailerFromEnv } from '../auth/email.service';
 import { Context } from 'hono';
 import { getClientIp } from '../../shared/helpers/client-ip';
 import { ContactService } from './contact.service';
+import { ContactRepo } from './contact.repo';
 import { CreateContactDto } from './contact.interface';
 import { Res } from "../../shared/helpers/response";
 import { parseListParams } from "../../shared/helpers/query";
@@ -11,6 +12,13 @@ const MAX_EMAIL_LENGTH = 254; // RFC 5321 §4.5.3.1.3
 const MAX_SUBJECT_LENGTH = 200;
 const MAX_MESSAGE_LENGTH = 5000;
 const MIN_MESSAGE_LENGTH = 10;
+/**
+ * Get-in-touch messages one visitor (IP) may send per rolling 24 hours. The
+ * blog forwards its form here with the visitor's IP (trusted via
+ * ADMIN_PROXY_SECRET), so this is per visitor, not per blog server.
+ */
+export const MAX_CONTACT_MESSAGES_PER_DAY = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Practical HTML-form email pattern; not full RFC 5322, but rejects the
 // obvious garbage while keeping the regex readable. Combined with the length
@@ -109,6 +117,20 @@ export class ContactController {
                 ip: getClientIp(c.req.raw, c.env.ADMIN_PROXY_SECRET) ?? 'unknown',
                 ua: c.req.header('user-agent') || 'unknown'
             };
+
+            const sentToday = await ContactRepo.countFromIpSince(
+                c.env.DB,
+                meta.ip,
+                new Date(Date.now() - DAY_MS).toISOString(),
+            );
+            if (sentToday >= MAX_CONTACT_MESSAGES_PER_DAY) {
+                return new Response(
+                    JSON.stringify({
+                        error: `You can send up to ${MAX_CONTACT_MESSAGES_PER_DAY} messages a day. Please try again tomorrow.`,
+                    }),
+                    { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': String(DAY_MS / 1000) } },
+                );
+            }
 
             // Persist inline; dispatch the email out-of-band so a slow/broken
             // mail provider never blocks the HTTP response. Skipped when no

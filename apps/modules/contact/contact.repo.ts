@@ -25,6 +25,23 @@ export class ContactRepo {
     }
 
     /**
+     * @description How many messages an IP has sent since a point in time
+     * (the daily per-visitor limit). `created_at` is an ISO timestamp, so the
+     * string comparison is chronological.
+     * @param { D1Database } db Database binding
+     * @param { string } ip Client IP (as stored in ip_address)
+     * @param { string } sinceIso ISO timestamp (inclusive lower bound)
+     * @returns { Promise<number> }
+     */
+    static async countFromIpSince(db: D1Database, ip: string, sinceIso: string): Promise<number> {
+        const row = await db
+            .prepare('SELECT COUNT(*) AS n FROM contact_messages WHERE ip_address = ?1 AND created_at >= ?2')
+            .bind(ip, sinceIso)
+            .first<{ n: number }>();
+        return row?.n ?? 0;
+    }
+
+    /**
      * @description List contact messages from the database
      * @param { D1Database } db Database binding
      * @param { number } [page=1] Page number
