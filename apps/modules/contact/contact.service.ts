@@ -1,6 +1,6 @@
 import { ContactRepo } from './contact.repo';
 import { CreateContactDto, ContactMessage } from './contact.interface';
-import { sendContactEmail, SmtpConfig } from '../auth/email.service';
+import { sendContactEmail, type Mailer } from '../auth/email.service';
 
 export class ContactService {
     /**
@@ -30,12 +30,13 @@ export class ContactService {
     /**
      * @description Send the operator notification email for a contact submission.
      * Meant to be dispatched via `ctx.waitUntil()` — swallows errors so a broken
-     * SMTP config doesn't surface to the submitter.
+     * mail provider doesn't surface to the submitter.
      * @param { CreateContactDto } dto Message data
-     * @param { SmtpConfig } smtp SMTP configuration
+     * @param { string } to The owner's address
+     * @param { Mailer } mailer Transport
      * @returns { Promise<void> }
      */
-    static async notifyEmail(dto: CreateContactDto, smtp: SmtpConfig): Promise<void> {
+    static async notifyEmail(dto: CreateContactDto, to: string, mailer: Mailer): Promise<void> {
         try {
             await sendContactEmail(
                 {
@@ -44,7 +45,8 @@ export class ContactService {
                     subject: dto.subject || 'New Contact Message',
                     message: dto.message,
                 },
-                smtp,
+                to,
+                mailer,
             );
         } catch (error) {
             console.error('Failed to send contact email:', error);

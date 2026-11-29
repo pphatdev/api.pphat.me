@@ -51,18 +51,100 @@ async function createSmtpTransport(config: SmtpConfig) {
 }
 
 /**
- * @description Send an OTP verification email
- * @param { string } to Recipient email
- * @param { string } code The verification code
- * @param { SmtpConfig } config SMTP configuration
- * @returns { Promise<void> }
+ * A message ready to send, independent of the transport.
  */
-export async function sendOtpEmail(to: string, code: string, config: SmtpConfig): Promise<void> {
-	const transporter = await createSmtpTransport(config);
+export interface OutgoingMail {
+	to: string;
+	subject: string;
+	text: string;
+	html: string;
+	replyTo?: string;
+}
 
-	await transporter.sendMail({
-		from: config.from,
-		to,
+/** Sends one message; throws when the provider rejects it. */
+export type Mailer = (mail: OutgoingMail) => Promise<void>;
+
+const RESEND_ENDPOINT = 'https://api.resend.com/emails';
+
+/**
+ * @description Mailer for the Resend HTTP API. Production uses this: Cloudflare
+ * Workers can't reach Gmail over SMTP (587 closes the connection, 465 is
+ * refused), so mail goes out over HTTPS instead.
+ * @param { string } apiKey RESEND_API_KEY
+ * @param { string } from Sender, e.g. `PPhat <noreply@pphat.me>` (domain verified in Resend)
+ * @param { typeof fetch } [fetchImpl] fetch (injectable for tests)
+ * @returns { Mailer }
+ */
+export function resendMailer(apiKey: string, from: string, fetchImpl: typeof fetch = fetch): Mailer {
+	return async (mail) => {
+		const res = await fetchImpl(RESEND_ENDPOINT, {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				from,
+				to: [mail.to],
+				subject: mail.subject,
+				text: mail.text,
+				html: mail.html,
+				...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
+			}),
+		});
+		if (!res.ok) {
+			const detail = await res.text().catch(() => '');
+			throw new Error(`Resend rejected the email (${res.status}): ${detail.slice(0, 300)}`);
+		}
+	};
+}
+
+/**
+ * @description Mailer over SMTP (local development with a Gmail app password).
+ * @param { SmtpConfig } config SMTP configuration
+ * @returns { Mailer }
+ */
+export function smtpMailer(config: SmtpConfig): Mailer {
+	return async (mail) => {
+		const transporter = await createSmtpTransport(config);
+		await transporter.sendMail({ from: config.from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html, replyTo: mail.replyTo });
+	};
+}
+
+/**
+ * @description Pick the mail transport from the environment: Resend when
+ * RESEND_API_KEY is set (production), else SMTP when SMTP_PASS/HOST/USER are
+ * set (local dev), else null (tests, or nothing configured: callers skip).
+ * @param { Env } env Bindings
+ * @returns { Mailer | null }
+ */
+export function mailerFromEnv(env: Env): Mailer | null {
+	const from = env.EMAIL_FROM || env.SMTP_FROM || env.SMTP_USER;
+	if (env.RESEND_API_KEY) {
+		if (!from) throw new Error('RESEND_API_KEY is set but EMAIL_FROM is empty');
+		return resendMailer(env.RESEND_API_KEY, from);
+	}
+	if (env.SMTP_PASS && env.SMTP_HOST && env.SMTP_USER) {
+		return smtpMailer({
+			host: env.SMTP_HOST,
+			port: Number(env.SMTP_PORT),
+			user: env.SMTP_USER,
+			pass: env.SMTP_PASS,
+			from: env.SMTP_FROM || env.SMTP_USER,
+		});
+	}
+	return null;
+}
+
+/** Where contact-form messages are delivered: CONTACT_TO, else the SMTP login address. */
+export function contactRecipient(env: Env): string | null {
+	return env.CONTACT_TO || env.SMTP_USER || null;
+}
+
+/**
+ * @description Render the verification code email
+ * @param { string } code The verification code
+ * @returns { { subject: string; text: string; html: string } }
+ */
+export function renderOtpEmail(code: string): { subject: string; text: string; html: string } {
+	return {
 		subject: 'Your verification code',
 		text: `Your verification code is: ${code}\n\nThis code will expire in 10 minutes. Do not share it with anyone.`,
 		html: `
@@ -77,7 +159,7 @@ export async function sendOtpEmail(to: string, code: string, config: SmtpConfig)
 				</p>
 			</div>
 		`,
-	});
+	};
 }
 
 /**
@@ -152,24 +234,17 @@ export function renderContactEmail(
 /**
  * @description Send a contact form message to the site owner
  * @param { object } data Contact form data
- * @param { SmtpConfig } config SMTP configuration
+ * @param { string } to The owner's address (contactRecipient)
+ * @param { Mailer } mailer Transport
  * @returns { Promise<void> }
  */
 export async function sendContactEmail(
 	data: { name: string; email: string; subject: string; message: string },
-	config: SmtpConfig
+	to: string,
+	mailer: Mailer,
 ): Promise<void> {
-	const transporter = await createSmtpTransport(config);
-
 	const rendered = renderContactEmail(data);
-	await transporter.sendMail({
-		from: config.from,
-		to: config.user, // Send TO the owner
-		replyTo: rendered.replyTo,
-		subject: rendered.subject,
-		text: rendered.text,
-		html: rendered.html,
-	});
+	await mailer({ to, replyTo: rendered.replyTo, subject: rendered.subject, text: rendered.text, html: rendered.html });
 }
 
 export interface InvitationEmailData {
@@ -213,10 +288,9 @@ export function renderInvitationEmail(data: InvitationEmailData): { subject: str
  * @description Send a contributor invitation email
  * @param { string } to Invitee address
  * @param { InvitationEmailData } data Invitation details
- * @param { SmtpConfig } config SMTP configuration
+ * @param { Mailer } mailer Transport
  * @returns { Promise<void> }
  */
-export async function sendInvitationEmail(to: string, data: InvitationEmailData, config: SmtpConfig): Promise<void> {
-	const transporter = await createSmtpTransport(config);
-	await transporter.sendMail({ from: config.from, to, ...renderInvitationEmail(data) });
+export async function sendInvitationEmail(to: string, data: InvitationEmailData, mailer: Mailer): Promise<void> {
+	await mailer({ to, ...renderInvitationEmail(data) });
 }
