@@ -84,13 +84,13 @@ describe("PBKDF2 iteration bump (#36)", () => {
 		});
 	}
 
-	it("new registrations produce a pbkdf2$600000$ hash", async () => {
+	it("new registrations produce a versioned pbkdf2$100000$ hash", async () => {
 		const email = "pbkdf2-new@example.com";
 		await register(email, "correcthorse42");
 		const row = await env.DB.prepare(
 			"SELECT password_hash FROM users WHERE provider_id = ?1",
 		).bind(email).first<{ password_hash: string }>();
-		expect(row?.password_hash).toMatch(/^pbkdf2\$600000\$/);
+		expect(row?.password_hash).toMatch(/^pbkdf2\$100000\$/);
 	});
 
 	it("a legacy 100k hash still verifies AND is upgraded in place on next login", async () => {
@@ -119,11 +119,11 @@ describe("PBKDF2 iteration bump (#36)", () => {
 		expect(res.status).toBe(200);
 
 		// After a successful login the hash must be upgraded to the versioned
-		// format at 600k iterations.
+		// versioned format (at the Workers maximum of 100k iterations).
 		const after = await env.DB.prepare(
 			"SELECT password_hash FROM users WHERE provider_id = ?1",
 		).bind(email).first<{ password_hash: string }>();
-		expect(after?.password_hash).toMatch(/^pbkdf2\$600000\$/);
+		expect(after?.password_hash).toMatch(/^pbkdf2\$100000\$/);
 		expect(after?.password_hash).not.toBe(legacyHash);
 	});
 });
@@ -150,3 +150,16 @@ async function computeLegacyHash(password: string): Promise<string> {
 	const toHex = (bytes: Uint8Array) => Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
 	return `${toHex(salt)}:${toHex(new Uint8Array(bits))}`;
 }
+
+describe("PBKDF2 stays within the Cloudflare Workers limit", () => {
+	// Local workerd accepts any iteration count, so this can't be caught by
+	// running PBKDF2 in tests; production rejects anything above 100,000.
+	it("hashes are never created above 100,000 iterations", async () => {
+		const { PBKDF2_MAX_ITERATIONS_WORKERS } = await import("../../apps/modules/auth/auth.service");
+		expect(PBKDF2_MAX_ITERATIONS_WORKERS).toBeLessThanOrEqual(100_000);
+		const rows = await env.DB.prepare("SELECT password_hash FROM users WHERE password_hash LIKE 'pbkdf2$%'").all<{ password_hash: string }>();
+		for (const { password_hash } of rows.results ?? []) {
+			expect(Number(password_hash.split("$")[1])).toBeLessThanOrEqual(100_000);
+		}
+	});
+});
