@@ -46,6 +46,11 @@
 		"AUTH_REDIRECT_URL": "https://admin.pphat.me/auth/callback",
 		// Other apps may request these via ?return_to= on the OAuth start endpoint.
 		"AUTH_REDIRECT_ALLOWLIST": "https://pphat.me/auth/callback",
+		// Outgoing email goes through Resend in production (RESEND_API_KEY is a
+		// secret): Workers can't reach Gmail over SMTP. EMAIL_FROM must be on a
+		// domain verified in Resend. SMTP below is the fallback for local dev.
+		"EMAIL_FROM": "PPhat <noreply@pphat.me>",
+		"CONTACT_TO": "info.sophat@gmail.com",
 		// SMTP settings for email 2FA (use wrangler secret put for SMTP_PASS)
 		"SMTP_HOST": "smtp.gmail.com",
 		"SMTP_PORT": "587",

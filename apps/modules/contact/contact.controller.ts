@@ -1,3 +1,4 @@
+import { contactRecipient, mailerFromEnv } from '../auth/email.service';
 import { Context } from 'hono';
 import { getClientIp } from '../../shared/helpers/client-ip';
 import { ContactService } from './contact.service';
@@ -109,19 +110,13 @@ export class ContactController {
                 ua: c.req.header('user-agent') || 'unknown'
             };
 
-            const smtp = {
-                host: c.env.SMTP_HOST,
-                port: parseInt(c.env.SMTP_PORT, 10),
-                user: c.env.SMTP_USER,
-                pass: c.env.SMTP_PASS,
-                from: c.env.SMTP_FROM
-            };
-
-            // Persist inline; dispatch the email out-of-band so a slow/broken SMTP
-            // never blocks the HTTP response (the reason the contact test was
-            // timing out at 5s waiting on a DNS lookup to Gmail).
+            // Persist inline; dispatch the email out-of-band so a slow/broken
+            // mail provider never blocks the HTTP response. Skipped when no
+            // transport is configured (tests) or there's no owner address.
             await ContactService.saveMessage(c.env.DB, dto, meta);
-            c.executionCtx.waitUntil(ContactService.notifyEmail(dto, smtp));
+            const mailer = mailerFromEnv(c.env);
+            const to = contactRecipient(c.env);
+            if (mailer && to) c.executionCtx.waitUntil(ContactService.notifyEmail(dto, to, mailer));
 
             return Res.created({ message: 'Message sent successfully' });
         } catch (error) {

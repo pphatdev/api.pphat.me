@@ -52,6 +52,15 @@ interface __ExtraSecrets {
 	/** Admin app origin used in links inside emails. Default `https://admin.pphat.me`. */
 	ADMIN_APP_URL?: string;
 	/**
+	 * Resend API key (secret). When set, email goes through Resend's HTTP API:
+	 * Cloudflare Workers can't reach Gmail over SMTP. Unset: SMTP (local dev).
+	 */
+	RESEND_API_KEY?: string;
+	/** Sender for outgoing email, e.g. `PPhat <noreply@pphat.me>` (a Resend-verified domain). */
+	EMAIL_FROM?: string;
+	/** Where contact-form messages are delivered. Default: SMTP_USER. */
+	CONTACT_TO?: string;
+	/**
 	 * Where the browser lands after OAuth sign-in, e.g.
 	 * `https://admin.pphat.me/auth/callback`. Tokens are passed in the URL
 	 * fragment. Unset: the callback returns JSON (API clients, tests).
