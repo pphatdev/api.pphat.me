@@ -19,6 +19,7 @@
         "db:create-admin": "node scripts/create-admin.js",
         "db:seed": "node scripts/seed-data.js",
         "db:pull-remote": "node scripts/db-pull-remote.js",
+        "db:pull-prod": "node scripts/db-pull-prod.mjs",
         "dev:turso": "node scripts/dev.mjs turso",
         "db:turso:ping": "node scripts/turso/ping.mjs",
         "db:turso:migrate": "node scripts/turso/migrate.mjs",
