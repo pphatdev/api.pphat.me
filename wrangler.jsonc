@@ -50,6 +50,12 @@
 		// OAuth callback sends the browser here with tokens in the URL fragment.
 		"AUTH_REDIRECT_URL": "https://admin.pphat.me/auth/callback",
 		// Other apps may request these via ?return_to= on the OAuth start endpoint.
+		// Custom domains for the notes app (Cloudflare for SaaS on the pphat.me zone). Users CNAME
+		// their domain to NOTES_DOMAIN_TARGET. Empty zone id = off (PUT /notes-domain answers 503).
+		// Secret: NOTES_DOMAIN_CF_TOKEN (SSL and Certificates: Edit, Workers Routes: Edit).
+		"NOTES_DOMAIN_ZONE_ID": "",
+		"NOTES_DOMAIN_TARGET": "custom.notes.pphat.me",
+		"NOTES_DOMAIN_WORKER": "notes-pphat-me",
 		"AUTH_REDIRECT_ALLOWLIST": "https://pphat.me/auth/callback,https://notes.pphat.me/auth/callback,https://notes-pphat-me.pphatdev.workers.dev/auth/callback",
 		// Outgoing email goes through Resend in production (RESEND_API_KEY is a
 		// secret): Workers can't reach Gmail over SMTP. EMAIL_FROM must be on a
