@@ -33,11 +33,16 @@
 	 *
 	 * Secrets (set via `wrangler secret put <NAME>`):
 	 *   GITHUB_CLIENT_SECRET
+ *   GITHUB_ASSETS_TOKEN  (fine-grained PAT: Contents read/write on GITHUB_ASSETS_REPO only)
 	 *   GOOGLE_CLIENT_SECRET
 	 *   JWT_SECRET
 	 */
 	"vars": {
 		"GITHUB_CLIENT_ID": "Ov23li3Ck51xqMVZd7Ob",
+		// Public repo ("owner/repo") that uploaded link icons are committed to, served from
+		// raw.githubusercontent.com. Empty = uploads disabled (PUT /links/:id/icon answers 503).
+		"GITHUB_ASSETS_REPO": "",
+		"GITHUB_ASSETS_BRANCH": "main",
 		"GOOGLE_CLIENT_ID": "",
 		"APP_URL": "https://api.pphat.me",
 		// Admin app origin for links in emails (contributor invitations).
