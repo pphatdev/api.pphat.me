@@ -1,5 +1,5 @@
 import type { PaginatedResult } from "../../shared/interfaces";
-import type { CreateLinkDto, ILinkRepository, Link, LinkCategory, LinkListParams, UpdateLinkDto } from "./links.interface";
+import type { CreateLinkDto, FolderColor, ILinkRepository, Link, LinkCategory, LinkListParams, UpdateLinkDto } from "./links.interface";
 
 export class LinkService {
 	constructor(private readonly repo: ILinkRepository) { }
@@ -26,5 +26,21 @@ export class LinkService {
 
 	delete(userId: string, id: string): Promise<boolean> {
 		return this.repo.delete(userId, id);
+	}
+
+	techExists(techId: number): Promise<boolean> {
+		return this.repo.techExists(techId);
+	}
+
+	setFolderColor(userId: string, category: string, color: FolderColor | null): Promise<boolean> {
+		return this.repo.setFolderColor(userId, category, color);
+	}
+
+	setFolderPinned(userId: string, category: string, pinned: boolean): Promise<boolean> {
+		return this.repo.setFolderPinned(userId, category, pinned);
+	}
+
+	setUploadedIcon(userId: string, id: string, url: string): Promise<boolean> {
+		return this.repo.setUploadedIcon(userId, id, url);
 	}
 }

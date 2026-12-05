@@ -36,5 +36,9 @@ export default defineConfig({
 		// seeding simultaneously) the 10s Vitest default times out even on a
 		// green run. Keep the hook ceiling in step with the test ceiling.
 		hookTimeout: 20_000,
+		// Vitest's on-disk module cache keys a file by its own content, so the
+		// `import.meta.glob` of migrations/*.sql in test-cases.ts kept a stale
+		// list: a new migration was silently skipped. Compile fresh every run.
+		fsModuleCache: false,
 	},
 });

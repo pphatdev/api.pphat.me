@@ -40,6 +40,13 @@ export const notFound = (message = "Not Found"): Response => new Response(jsonBo
 export const conflict = (message: string): Response => new Response(jsonBody({ error: message }), { status: 409, headers: JSON_HEADERS });
 
 /**
+ * @description Create a 413 Payload Too Large response
+ * @param { string } message Error message
+ * @returns { Response } 413 Response
+ */
+export const payloadTooLarge = (message: string): Response => new Response(jsonBody({ error: message }), { status: 413, headers: JSON_HEADERS });
+
+/**
  * @description Create a 422 Unprocessable Entity response
  * @param { string } message Error message
  * @returns { Response } 422 Response

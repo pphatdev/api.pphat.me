@@ -33,11 +33,16 @@
 	 *
 	 * Secrets (set via `wrangler secret put <NAME>`):
 	 *   GITHUB_CLIENT_SECRET
+ *   GITHUB_ASSETS_TOKEN  (fine-grained PAT: Contents read/write on GITHUB_ASSETS_REPO only)
 	 *   GOOGLE_CLIENT_SECRET
 	 *   JWT_SECRET
 	 */
 	"vars": {
 		"GITHUB_CLIENT_ID": "Ov23li3Ck51xqMVZd7Ob",
+		// Public repo ("owner/repo") that uploaded link icons are committed to, served from
+		// raw.githubusercontent.com. Empty = uploads disabled (PUT /links/:id/icon answers 503).
+		"GITHUB_ASSETS_REPO": "",
+		"GITHUB_ASSETS_BRANCH": "main",
 		"GOOGLE_CLIENT_ID": "",
 		"APP_URL": "https://api.pphat.me",
 		// Admin app origin for links in emails (contributor invitations).
@@ -45,7 +50,7 @@
 		// OAuth callback sends the browser here with tokens in the URL fragment.
 		"AUTH_REDIRECT_URL": "https://admin.pphat.me/auth/callback",
 		// Other apps may request these via ?return_to= on the OAuth start endpoint.
-		"AUTH_REDIRECT_ALLOWLIST": "https://pphat.me/auth/callback",
+		"AUTH_REDIRECT_ALLOWLIST": "https://pphat.me/auth/callback,https://notes.pphat.me/auth/callback,https://notes-pphat-me.pphatdev.workers.dev/auth/callback",
 		// Outgoing email goes through Resend in production (RESEND_API_KEY is a
 		// secret): Workers can't reach Gmail over SMTP. EMAIL_FROM must be on a
 		// domain verified in Resend. SMTP below is the fallback for local dev.
