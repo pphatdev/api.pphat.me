@@ -73,6 +73,18 @@ interface __ExtraSecrets {
 	 * AUTH_REDIRECT_URL.
 	 */
 	AUTH_REDIRECT_ALLOWLIST?: string;
+	/**
+	 * Custom domains for the notes app (Cloudflare for SaaS). All of the zone id,
+	 * NOTES_DOMAIN_CF_TOKEN and the target must be set, otherwise adding a domain
+	 * answers 503. The token needs Zone / SSL and Certificates: Edit and Zone /
+	 * Workers Routes: Edit on that zone. Set it with `wrangler secret put NOTES_DOMAIN_CF_TOKEN`.
+	 */
+	NOTES_DOMAIN_ZONE_ID?: string;
+	NOTES_DOMAIN_CF_TOKEN?: string;
+	/** What users CNAME their domain to: the SaaS fallback origin, e.g. `custom.notes.pphat.me`. */
+	NOTES_DOMAIN_TARGET?: string;
+	/** Worker each domain's route points at. Default `notes-pphat-me`. */
+	NOTES_DOMAIN_WORKER?: string;
 }
 
 interface Env extends __RateLimiterBindings, __ExtraSecrets {}

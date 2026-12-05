@@ -25,6 +25,7 @@ import { taskRoutes } from './modules/tasks/tasks.route';
 import { linkRoutes } from './modules/links/links.route';
 import { importRoutes } from './modules/imports/imports.route';
 import { notesAppRoutes } from './modules/notes-app/notes-app.route';
+import { notesDomainRoutes } from './modules/notes-domain/notes-domain.route';
 import { bodyLimitMiddleware } from './middlewares/body-limit.middleware';
 import { rateLimitMiddleware } from './middlewares/rate-limit.middleware';
 import { securityMiddleware } from './middlewares/security.middleware';
@@ -80,6 +81,7 @@ app.route('/', taskRoutes);
 app.route('/', linkRoutes);
 app.route('/', importRoutes);
 app.route('/', notesAppRoutes);
+app.route('/', notesDomainRoutes);
 
 // visitor_logs retention window in days (#33). 30 days is enough for the
 // dashboard's live-traffic aggregations and short enough that a leaked DB
