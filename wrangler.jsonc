@@ -50,7 +50,7 @@
 		// OAuth callback sends the browser here with tokens in the URL fragment.
 		"AUTH_REDIRECT_URL": "https://admin.pphat.me/auth/callback",
 		// Other apps may request these via ?return_to= on the OAuth start endpoint.
-		"AUTH_REDIRECT_ALLOWLIST": "https://pphat.me/auth/callback",
+		"AUTH_REDIRECT_ALLOWLIST": "https://pphat.me/auth/callback,https://notes.pphat.me/auth/callback,https://notes-pphat-me.pphatdev.workers.dev/auth/callback",
 		// Outgoing email goes through Resend in production (RESEND_API_KEY is a
 		// secret): Workers can't reach Gmail over SMTP. EMAIL_FROM must be on a
 		// domain verified in Resend. SMTP below is the fallback for local dev.
