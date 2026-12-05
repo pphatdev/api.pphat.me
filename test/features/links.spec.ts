@@ -99,7 +99,7 @@ describe("Links", () => {
 
 	it("lists my categories with counts", async () => {
 		const { data } = await json(await call("GET", "/links/categories", aliceH));
-		expect(data).toEqual(expect.arrayContaining([{ name: "Dev", count: 1, color: null }, { name: "Reading", count: 1, color: null }]));
+		expect(data).toEqual(expect.arrayContaining([{ name: "Dev", count: 1, color: null, pinned: false }, { name: "Reading", count: 1, color: null, pinned: false }]));
 		expect(data.some((c: any) => c.name === "")).toBe(false);
 	});
 
@@ -217,18 +217,18 @@ describe("Folder colours", () => {
 
 	it("defaults to no colour, then sets, changes and resets one", async () => {
 		expect(await cats(daveH)).toEqual([
-			{ name: "Reading", count: 1, color: null },
-			{ name: "Tools", count: 1, color: null },
+			{ name: "Reading", count: 1, color: null , pinned: false },
+			{ name: "Tools", count: 1, color: null , pinned: false },
 		]);
 		const set = await call("PATCH", "/links/categories", daveH, { name: " Reading ", color: "violet" });
 		expect(set.status).toBe(200);
-		expect((await json(set)).data).toContainEqual({ name: "Reading", count: 1, color: "violet" });
+		expect((await json(set)).data).toContainEqual({ name: "Reading", count: 1, color: "violet" , pinned: false });
 
 		await call("PATCH", "/links/categories", daveH, { name: "Reading", color: "amber" });
-		expect(await cats(daveH)).toContainEqual({ name: "Reading", count: 1, color: "amber" });
+		expect(await cats(daveH)).toContainEqual({ name: "Reading", count: 1, color: "amber" , pinned: false });
 
 		await call("PATCH", "/links/categories", daveH, { name: "Reading", color: null });
-		expect(await cats(daveH)).toContainEqual({ name: "Reading", count: 1, color: null });
+		expect(await cats(daveH)).toContainEqual({ name: "Reading", count: 1, color: null , pinned: false });
 	});
 
 	it("only accepts palette colours, for categories I have", async () => {
@@ -243,11 +243,54 @@ describe("Folder colours", () => {
 	it("keeps colours per user", async () => {
 		await call("PATCH", "/links/categories", daveH, { name: "Tools", color: "green" });
 		expect((await call("PATCH", "/links/categories", aliceH, { name: "Tools", color: "red" })).status).toBe(404);
-		expect(await cats(daveH)).toContainEqual({ name: "Tools", count: 1, color: "green" });
+		expect(await cats(daveH)).toContainEqual({ name: "Tools", count: 1, color: "green" , pinned: false });
 	});
 
 	it("is not captured as a link id", async () => {
 		expect((await call("PATCH", "/links/categories", bobH, { name: "x", color: "red" })).status).toBe(404);
+	});
+});
+
+describe("Folder pins", () => {
+	const ERIN = { id: "links-erin", email: "erin@links.test" };
+	let erinH: Record<string, string>;
+	const cats = async (h: Record<string, string>) => (await json(await call("GET", "/links/categories", h))).data;
+
+	beforeAll(async () => {
+		await env.DB.prepare(
+			"INSERT OR IGNORE INTO users (id, provider, provider_id, email, name, role, email_verified) VALUES (?1, 'email', ?2, ?2, ?1, 'user', 1)",
+		).bind(ERIN.id, ERIN.email).run();
+		erinH = await headersFor(ERIN);
+		await call("POST", "/links", erinH, { url: "https://pins.test/a", category: "Work" });
+		await call("POST", "/links", erinH, { url: "https://pins.test/b", category: "Home" });
+	});
+
+	it("pins and unpins a folder, idempotently", async () => {
+		const pin = await call("PATCH", "/links/categories", erinH, { name: " Work ", pinned: true });
+		expect(pin.status).toBe(200);
+		expect((await json(pin)).data).toContainEqual({ name: "Work", count: 1, color: null, pinned: true });
+		expect((await call("PATCH", "/links/categories", erinH, { name: "Work", pinned: true })).status).toBe(200);
+		expect(await cats(erinH)).toEqual([
+			{ name: "Home", count: 1, color: null, pinned: false },
+			{ name: "Work", count: 1, color: null, pinned: true },
+		]);
+
+		await call("PATCH", "/links/categories", erinH, { name: "Work", pinned: false });
+		expect(await cats(erinH)).toContainEqual({ name: "Work", count: 1, color: null, pinned: false });
+	});
+
+	it("sets colour and pin together, independently of each other", async () => {
+		await call("PATCH", "/links/categories", erinH, { name: "Home", color: "teal", pinned: true });
+		expect(await cats(erinH)).toContainEqual({ name: "Home", count: 1, color: "teal", pinned: true });
+		await call("PATCH", "/links/categories", erinH, { name: "Home", color: null });
+		expect(await cats(erinH)).toContainEqual({ name: "Home", count: 1, color: null, pinned: true });
+	});
+
+	it("validates the pin and keeps pins per user", async () => {
+		expect((await call("PATCH", "/links/categories", erinH, { name: "Work", pinned: "yes" })).status).toBe(422);
+		expect((await call("PATCH", "/links/categories", erinH, { name: "Nope", pinned: true })).status).toBe(404);
+		expect((await call("PATCH", "/links/categories", aliceH, { name: "Work", pinned: true })).status).toBe(404);
+		expect((await cats(aliceH)).every((c: any) => c.pinned === false)).toBe(true);
 	});
 });
 

@@ -20,21 +20,22 @@ const app = new Hono<AppEnv>();
 app.get('/v1/api/links', authGuard, (c) => LinksController.list(c.req.raw, c.env, c.get('user')!.sub));
 
 /**
- * @description My link categories with counts and colours (folders)
+ * @description My link categories with counts, colours and pins (folders)
  * @method GET
  * Declared before `/:id` so the literal segment isn't captured as an id.
  */
 app.get('/v1/api/links/categories', authGuard, (c) => LinksController.categories(c.req.raw, c.env, c.get('user')!.sub));
 
 /**
- * @description Set or reset one of my folder (category) colours
+ * @description Update one of my folders (categories): colour and/or pin
  * @method PATCH
  * ---------------------------------------
  * @param { String } name Category name
- * @param { String|null } color red | orange | amber | green | teal | blue | violet | pink | slate, or null for the default
+ * @param { String|null } [color] red | orange | amber | green | teal | blue | violet | pink | slate, or null for the default
+ * @param { Boolean } [pinned] Pin (true) or unpin (false) the folder
  * Declared before `/:id` so the literal segment isn't captured as an id.
  */
-app.patch('/v1/api/links/categories', authGuard, (c) => LinksController.setFolderColor(c.req.raw, c.env, c.get('user')!.sub));
+app.patch('/v1/api/links/categories', authGuard, (c) => LinksController.updateFolder(c.req.raw, c.env, c.get('user')!.sub));
 
 /**
  * @description Save a link (409 if this URL is already saved)

@@ -36,6 +36,10 @@ export class LinkService {
 		return this.repo.setFolderColor(userId, category, color);
 	}
 
+	setFolderPinned(userId: string, category: string, pinned: boolean): Promise<boolean> {
+		return this.repo.setFolderPinned(userId, category, pinned);
+	}
+
 	setUploadedIcon(userId: string, id: string, url: string): Promise<boolean> {
 		return this.repo.setUploadedIcon(userId, id, url);
 	}

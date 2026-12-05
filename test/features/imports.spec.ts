@@ -77,8 +77,8 @@ describe("Import", () => {
 		const categories = (await json(await call("GET", "/links/categories", erinH))).data;
 		expect(categories).toEqual(
 			expect.arrayContaining([
-				{ name: "Dev", count: 1, color: "violet" },
-				{ name: "Testing", count: 1, color: null },
+				{ name: "Dev", count: 1, color: "violet", pinned: false },
+				{ name: "Testing", count: 1, color: null, pinned: false },
 			]),
 		);
 	});
@@ -96,7 +96,7 @@ describe("Import", () => {
 		const links = (await json(await call("GET", "/links", frankH))).data;
 		expect(links).toHaveLength(1);
 		expect(links[0].title).toBe("Mine");
-		expect((await json(await call("GET", "/links/categories", frankH))).data).toEqual([{ name: "Work", count: 1, color: "green" }]);
+		expect((await json(await call("GET", "/links/categories", frankH))).data).toEqual([{ name: "Work", count: 1, color: "green", pinned: false }]);
 	});
 
 	it("rejects the whole request when one item is invalid (nothing is imported)", async () => {

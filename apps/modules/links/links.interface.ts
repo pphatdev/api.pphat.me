@@ -57,6 +57,8 @@ export interface LinkCategory {
 	count: number;
 	/** null = default colour */
 	color: FolderColor | null;
+	/** Pinned folders are listed first by clients. */
+	pinned: boolean;
 }
 
 export interface CreateLinkDto {
@@ -94,6 +96,8 @@ export interface ILinkRepository {
 	techExists(techId: number): Promise<boolean>;
 	/** Set (or with null, reset) a folder's colour. False when the user has no links in that category. */
 	setFolderColor(userId: string, category: string, color: FolderColor | null): Promise<boolean>;
+	/** Pin or unpin a folder. False when the user has no links in that category. */
+	setFolderPinned(userId: string, category: string, pinned: boolean): Promise<boolean>;
 	/** Point the link at an uploaded image's URL. False when the link isn't the user's. */
 	setUploadedIcon(userId: string, id: string, url: string): Promise<boolean>;
 }

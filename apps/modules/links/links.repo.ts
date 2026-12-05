@@ -61,21 +61,22 @@ export class LinkRepository implements ILinkRepository {
 	}
 
 	/**
-	 * @description The user's non-empty categories with link counts and colours, alphabetical.
+	 * @description The user's non-empty categories with link counts, colours and pins, alphabetical.
 	 */
 	async categories(userId: string): Promise<LinkCategory[]> {
 		const rows = await this.db
 			.prepare(
-				`SELECT l.category AS name, COUNT(*) AS count, c.color AS color
+				`SELECT l.category AS name, COUNT(*) AS count, c.color AS color, p.category IS NOT NULL AS pinned
 				FROM links l
 				LEFT JOIN link_folder_colors c ON c.user_id = l.user_id AND c.category = l.category
+				LEFT JOIN link_folder_pins p ON p.user_id = l.user_id AND p.category = l.category
 				WHERE l.user_id = ?1 AND l.category <> ''
 				GROUP BY l.category
 				ORDER BY l.category COLLATE NOCASE`,
 			)
 			.bind(userId)
-			.all<LinkCategory>();
-		return (rows.results ?? []).map((r) => ({ name: r.name, count: r.count, color: r.color ?? null }));
+			.all<Omit<LinkCategory, "pinned"> & { pinned: number }>();
+		return (rows.results ?? []).map((r) => ({ name: r.name, count: r.count, color: r.color ?? null, pinned: r.pinned === 1 }));
 	}
 
 	async create(userId: string, dto: CreateLinkDto): Promise<Link> {
@@ -140,9 +141,25 @@ export class LinkRepository implements ILinkRepository {
 		return (await this.db.prepare("SELECT 1 AS ok FROM tech_stacks WHERE id = ?1 AND status = 1").bind(techId).first()) !== null;
 	}
 
+	private async hasCategory(userId: string, category: string): Promise<boolean> {
+		return (await this.db.prepare("SELECT 1 AS ok FROM links WHERE user_id = ?1 AND category = ?2 LIMIT 1").bind(userId, category).first()) !== null;
+	}
+
+	async setFolderPinned(userId: string, category: string, pinned: boolean): Promise<boolean> {
+		if (!(await this.hasCategory(userId, category))) return false;
+		if (pinned) {
+			await this.db
+				.prepare("INSERT INTO link_folder_pins (user_id, category, pinned_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id, category) DO NOTHING")
+				.bind(userId, category, new Date().toISOString())
+				.run();
+		} else {
+			await this.db.prepare("DELETE FROM link_folder_pins WHERE user_id = ?1 AND category = ?2").bind(userId, category).run();
+		}
+		return true;
+	}
+
 	async setFolderColor(userId: string, category: string, color: FolderColor | null): Promise<boolean> {
-		const exists = await this.db.prepare("SELECT 1 AS ok FROM links WHERE user_id = ?1 AND category = ?2 LIMIT 1").bind(userId, category).first();
-		if (!exists) return false;
+		if (!(await this.hasCategory(userId, category))) return false;
 		if (color === null) {
 			// Reset to the default colour: the row only stores overrides.
 			await this.db.prepare("DELETE FROM link_folder_colors WHERE user_id = ?1 AND category = ?2").bind(userId, category).run();

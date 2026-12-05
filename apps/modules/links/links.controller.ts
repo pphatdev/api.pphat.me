@@ -103,20 +103,26 @@ export class LinksController {
 	}
 
 	/**
-	 * @description Set or reset a folder's colour. Body: { name, color } where color is a
-	 * palette key or null (default). 404 when the user has no links in that category.
+	 * @description Update a folder. Body: { name, color?, pinned? } with at least one of
+	 * color (a palette key, or null for the default) and pinned (boolean). 404 when the user
+	 * has no links in that category.
 	 */
-	static async setFolderColor(request: Request, env: Env, userId: string): Promise<Response> {
+	static async updateFolder(request: Request, env: Env, userId: string): Promise<Response> {
 		const body = await readJsonObject(request);
 		if (!body) return Res.badRequest("Invalid JSON body");
 		const name = typeof body.name === "string" ? body.name.trim() : "";
 		if (!name || name.length > LINK_CATEGORY_MAX) return Res.unprocessable(`name must be a category of at most ${LINK_CATEGORY_MAX} characters`);
+		const hasColor = "color" in body;
+		const hasPinned = "pinned" in body;
+		if (!hasColor && !hasPinned) return Res.unprocessable("Provide color and/or pinned");
 		const color = body.color;
-		if (color !== null && !(FOLDER_COLORS as readonly unknown[]).includes(color)) {
+		if (hasColor && color !== null && !(FOLDER_COLORS as readonly unknown[]).includes(color)) {
 			return Res.unprocessable(`color must be null or one of: ${FOLDER_COLORS.join(", ")}`);
 		}
+		if (hasPinned && typeof body.pinned !== "boolean") return Res.unprocessable("pinned must be a boolean");
 		const svc = service(env);
-		if (!(await svc.setFolderColor(userId, name, color as FolderColor | null))) return Res.notFound("No links in that category");
+		if (hasColor && !(await svc.setFolderColor(userId, name, color as FolderColor | null))) return Res.notFound("No links in that category");
+		if (hasPinned && !(await svc.setFolderPinned(userId, name, body.pinned as boolean))) return Res.notFound("No links in that category");
 		return Res.ok({ data: await svc.categories(userId) });
 	}
 
