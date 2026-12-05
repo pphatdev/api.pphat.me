@@ -61,6 +61,9 @@ function wrangler(args, { capture = false, allowFailure = false } = {}) {
     const r = spawnSync(process.execPath, [WRANGLER_BIN, ...args], {
         stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
         encoding: 'utf8',
+        // `d1 execute --file` prints one JSON result per statement; a full dump
+        // overflows the 1 MB default and Node kills wrangler (exit 143).
+        maxBuffer: 512 * 1024 * 1024,
         env: { ...process.env, CI: '1' },
     });
     if (r.status !== 0 && !allowFailure) {
