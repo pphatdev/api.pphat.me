@@ -12,6 +12,11 @@ const json = (status: number, error: string) =>
 const notConfigured = () => json(503, "Custom domains aren't set up yet");
 const cloudflareFailed = () => json(502, "Couldn't reach Cloudflare, try again in a moment");
 
+/** Cloudflare's own status, code and message (never the token), for `wrangler tail` / observability. */
+function logCloudflare(step: string, err: CloudflareError): void {
+	console.error(`notes-domain: ${step} failed`, { status: err.status, code: err.code, message: err.message });
+}
+
 function parseErrors(raw: string): string[] {
 	try {
 		const v = JSON.parse(raw);
@@ -78,6 +83,7 @@ export class NotesDomainController {
 			if (hostnameId) await cf.deleteHostname(hostnameId).catch(() => undefined);
 			await repo.remove(userId);
 			if (err instanceof CloudflareError) {
+				logCloudflare(hostnameId ? "create route" : "create hostname", err);
 				if (err.code === DUPLICATE_HOSTNAME) return Res.conflict("That domain is already in use");
 				if (err.status === 400 || err.status === 422) return Res.unprocessable(`Cloudflare can't use that domain: ${err.message}`);
 				return cloudflareFailed();
@@ -98,7 +104,10 @@ export class NotesDomainController {
 		try {
 			await repo.saveState(userId, await saas(config).getHostname(row.cf_hostname_id));
 		} catch (err) {
-			if (err instanceof CloudflareError) return cloudflareFailed();
+			if (err instanceof CloudflareError) {
+				logCloudflare("check", err);
+				return cloudflareFailed();
+			}
 			throw err;
 		}
 		return Res.ok(toPublic((await repo.findByUser(userId))!, config.target));
@@ -117,7 +126,10 @@ export class NotesDomainController {
 				if (row.cf_route_id) await cf.deleteRoute(row.cf_route_id);
 				if (row.cf_hostname_id) await cf.deleteHostname(row.cf_hostname_id);
 			} catch (err) {
-				if (err instanceof CloudflareError) return cloudflareFailed();
+				if (err instanceof CloudflareError) {
+					logCloudflare("remove", err);
+					return cloudflareFailed();
+				}
 				throw err;
 			}
 		}
