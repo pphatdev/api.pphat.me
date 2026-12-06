@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seedDatabase } from "../../apps/shared/helpers/test-cases";
 import { createJwt } from "../../apps/modules/auth/auth.service";
-import { CloudflareError, DUPLICATE_HOSTNAME, cloudflareSaas, saasConfig, type SaasClient } from "../../apps/modules/notes-domain/cloudflare-saas";
+import { CloudflareError, DUPLICATE_HOSTNAME, HOSTNAME_NOT_FOUND, cloudflareSaas, saasConfig, type SaasClient } from "../../apps/modules/notes-domain/cloudflare-saas";
 import { NotesDomainController } from "../../apps/modules/notes-domain/notes-domain.controller";
 import { domainState, normalizeHostname, type CustomHostnameState } from "../../apps/modules/notes-domain/notes-domain.interface";
 
@@ -40,6 +40,7 @@ function fakeSaas(over: Partial<SaasClient> = {}) {
 	const client: SaasClient = {
 		createHostname: async (h) => (calls.push(`createHostname ${h}`), pending(`ch-${++n}`)),
 		getHostname: async (id) => (calls.push(`getHostname ${id}`), { ...pending(id), hostnameStatus: "active", sslStatus: "active", errors: [] }),
+		revalidateHostname: async (id) => (calls.push(`revalidateHostname ${id}`), { ...pending(id), hostnameStatus: "active", sslStatus: "active", errors: [] }),
 		deleteHostname: async (id) => void calls.push(`deleteHostname ${id}`),
 		createRoute: async (h) => (calls.push(`createRoute ${h}`), `route-${n}`),
 		deleteRoute: async (id) => void calls.push(`deleteRoute ${id}`),
@@ -144,6 +145,19 @@ describe("cloudflareSaas client", () => {
 			ownership: { name: "_cf-custom-hostname.notes.example.com", value: "abc" },
 			errors: ["custom hostname does not CNAME to this zone.", "waiting"],
 		});
+	});
+
+	it("re-validates with a PATCH of the original SSL settings", async () => {
+		const seen: { url: string; init: RequestInit }[] = [];
+		const fetcher = (async (url: string, init: RequestInit) => {
+			seen.push({ url, init });
+			return Response.json({ success: true, result: { id: "ch-1", status: "active", ssl: { status: "pending_validation" } } });
+		}) as unknown as typeof fetch;
+		const state = await cloudflareSaas(config, fetcher).revalidateHostname("ch-1");
+		expect(seen[0].url).toBe(`https://api.cloudflare.com/client/v4/zones/${ZONE}/custom_hostnames/ch-1`);
+		expect(seen[0].init.method).toBe("PATCH");
+		expect(JSON.parse(String(seen[0].init.body))).toEqual({ ssl: { method: "http", type: "dv" } });
+		expect(state).toMatchObject({ hostnameStatus: "active", sslStatus: "pending_validation" });
 	});
 
 	it("routes the hostname to the notes worker", async () => {
@@ -253,8 +267,26 @@ describe("NotesDomainController with Cloudflare", () => {
 		const data = await json(res);
 		expect(data).toMatchObject({ state: "active", hostnameStatus: "active", sslStatus: "active", errors: [] });
 		expect(data.checkedAt).toEqual(expect.any(String));
+		// Pending: Cloudflare is asked to validate again. Active: only read.
+		expect(cf.calls.slice(-1)).toEqual(["revalidateHostname ch-1"]);
+		await NotesDomainController.check(new Request(URL_DOMAIN, { method: "POST" }), ON, ALICE.id, cf.factory);
+		expect(cf.calls.slice(-1)).toEqual(["getHostname ch-1"]);
 
 		expect((await NotesDomainController.check(new Request(URL_DOMAIN), ON, BOB.id, cf.factory)).status).toBe(404);
+	});
+
+	it("registers the hostname again when Cloudflare has lost it, keeping the route", async () => {
+		const cf = fakeSaas({
+			revalidateHostname: async () => {
+				throw new CloudflareError("The custom hostname was not found.", 404, HOSTNAME_NOT_FOUND);
+			},
+		});
+		await NotesDomainController.put(put("notes.example.com"), ON, ALICE.id, cf.factory);
+		const res = await NotesDomainController.check(new Request(URL_DOMAIN, { method: "POST" }), ON, ALICE.id, cf.factory);
+		expect(res.status).toBe(200);
+		expect(cf.calls.slice(-1)).toEqual(["createHostname notes.example.com"]);
+		const row = await env.DB.prepare("SELECT cf_hostname_id, cf_route_id FROM notes_domains WHERE user_id = ?1").bind(ALICE.id).first();
+		expect(row).toEqual({ cf_hostname_id: "ch-2", cf_route_id: "route-1" });
 	});
 
 	it("removes the route, the Cloudflare hostname and the row", async () => {

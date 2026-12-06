@@ -45,10 +45,14 @@ export class CloudflareError extends Error {
 
 /** Cloudflare's error code for "Duplicate custom hostname found". */
 export const DUPLICATE_HOSTNAME = 1406;
+/** Cloudflare's error code for "The custom hostname was not found". */
+export const HOSTNAME_NOT_FOUND = 1436;
 
 export interface SaasClient {
 	createHostname(hostname: string): Promise<CustomHostnameState>;
 	getHostname(id: string): Promise<CustomHostnameState>;
+	/** Ask Cloudflare to validate again now (a PATCH with the original SSL settings). */
+	revalidateHostname(id: string): Promise<CustomHostnameState>;
 	/** No error when it's already gone. */
 	deleteHostname(id: string): Promise<void>;
 	/** Route `<hostname>/*` to the notes worker; returns the route id. */
@@ -112,6 +116,10 @@ export function cloudflareSaas(config: SaasConfig, fetcher: typeof fetch = fetch
 		},
 		async getHostname(id) {
 			return toState((await call<CfCustomHostname>("GET", `/custom_hostnames/${encodeURIComponent(id)}`))!);
+		},
+		async revalidateHostname(id) {
+			const h = await call<CfCustomHostname>("PATCH", `/custom_hostnames/${encodeURIComponent(id)}`, { ssl: { method: "http", type: "dv" } });
+			return toState(h!);
 		},
 		async deleteHostname(id) {
 			await call("DELETE", `/custom_hostnames/${encodeURIComponent(id)}`, undefined, true);

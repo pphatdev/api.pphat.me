@@ -1,5 +1,5 @@
 import { Res } from "../../shared/helpers/response";
-import { CloudflareError, DUPLICATE_HOSTNAME, cloudflareSaas, saasConfig, type SaasClient, type SaasConfig } from "./cloudflare-saas";
+import { CloudflareError, DUPLICATE_HOSTNAME, HOSTNAME_NOT_FOUND, cloudflareSaas, saasConfig, type SaasClient, type SaasConfig } from "./cloudflare-saas";
 import { domainState, normalizeHostname, type DnsRecord, type NotesDomain, type NotesDomainRow } from "./notes-domain.interface";
 import { NotesDomainRepository } from "./notes-domain.repo";
 
@@ -102,7 +102,19 @@ export class NotesDomainController {
 		if (!config) return notConfigured();
 		if (!row.cf_hostname_id) return Res.ok(toPublic(row, config.target));
 		try {
-			await repo.saveState(userId, await saas(config).getHostname(row.cf_hostname_id));
+			// Cloudflare only re-validates when asked, so a pending domain gets a PATCH (re-check);
+			// an active one is just read.
+			const cf = saas(config);
+			const live = domainState(row.hostname_status, row.ssl_status) === "active";
+			try {
+				await repo.saveState(userId, live ? await cf.getHostname(row.cf_hostname_id) : await cf.revalidateHostname(row.cf_hostname_id));
+			} catch (err) {
+				// Cloudflare no longer has the hostname (deleted from the dashboard, or dropped while
+				// the zone was being set up): register it again and keep the route.
+				if (!(err instanceof CloudflareError && err.code === HOSTNAME_NOT_FOUND)) throw err;
+				const state = await cf.createHostname(row.hostname);
+				await repo.saveCloudflare(userId, { hostnameId: state.id, routeId: row.cf_route_id }, state);
+			}
 		} catch (err) {
 			if (err instanceof CloudflareError) {
 				logCloudflare("check", err);
