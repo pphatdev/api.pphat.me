@@ -31,20 +31,20 @@
         "test:all": "npm test && npm run test:fallow"
     },
     "devDependencies": {
-        "@cloudflare/vitest-plugin": "^1.9.2",
+        "@cloudflare/vitest-plugin": "^1.10.2",
         "@types/node": "^26.6.11",
         "@types/nodemailer": "^8.0.2",
         "drizzle-kit": "^0.31.11",
         "drizzle-orm": "^0.45.4",
-        "fallow": "^3.49.0",
+        "fallow": "^3.53.0",
         "typescript": "^7.0.2",
         "vitest": "^5.1.2",
-        "wrangler": "^4.168.0"
+        "wrangler": "^4.170.0"
     },
     "dependencies": {
         "@libsql/client": "^0.18.0",
-        "hono": "^4.13.22",
-        "nodemailer": "^10.6.1"
+        "hono": "^4.13.23",
+        "nodemailer": "^10.6.3"
     },
     "overrides": {
         "@esbuild-kit/core-utils": {
